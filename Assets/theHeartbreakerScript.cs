@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using KModkit;
+using System.Security.Cryptography;
 
 public class theHeartbreakerScript : MonoBehaviour
 {
@@ -13,10 +14,10 @@ public class theHeartbreakerScript : MonoBehaviour
     public KMBombModule module;
 
     public KMSelectable[] buttons;
+    public KMSelectable sacrificeButton;
     public GameObject[] buttonObjs;
     public TextMesh[] textNumbers;
     public Material[] buttonMat;
-    public Renderer[] buttonRender;
 
     private int moduleId;
     private static int moduleIdCounter = 1;
@@ -27,7 +28,7 @@ public class theHeartbreakerScript : MonoBehaviour
     private List<int> _numberPositions = new List<int>();
     private bool isAnimating, isActive;
     private int submitDigit = 1;
-    private int randomDigit; 
+    private int randomDigit;
 
     private void Awake()
     {
@@ -41,6 +42,11 @@ public class theHeartbreakerScript : MonoBehaviour
                 return false;
             };
         }
+        sacrificeButton.OnInteract += delegate ()
+        {
+            SacrificePress();
+            return false;
+        };
     }
 
     private void Start()
@@ -67,32 +73,8 @@ public class theHeartbreakerScript : MonoBehaviour
         if (firstClick)
         {
             firstClick = false;
-            StartCoroutine(FadeText());
+            StartCoroutine(FadeText(true));
             return;
-        }
-        if (pos == 25){
-            if (_numberPositions[24] == 0){
-                return;
-            }
-            if (_numberPositions[24] == submitDigit){
-            Debug.Log(_numberPositions[24]);
-            _numberPositions[24] = -1;
-            randomDigit = 24;
-            // Finds Random Card that is not a null card and swaps it with the BR Card.
-            while (_numberPositions[randomDigit] != -1){
-            randomDigit = UnityEngine.Random.Range(1,23);
-            }
-            var temporaryValue = _numberPositions[randomDigit];
-            _numberPositions[randomDigit] = -1;
-            _numberPositions[24] = temporaryValue;
-            StartCoroutine(PingTile(randomDigit));
-            submitDigit++;
-            return;
-            }
-            else{
-                GetComponent<KMBombModule>().HandleStrike();
-                return;
-            }
         }
 
         // Check if the gap is adjacent to the currently pressed button
@@ -107,6 +89,31 @@ public class theHeartbreakerScript : MonoBehaviour
         {
             Audio.PlaySoundAtTransform("buzzer", buttons[pos].transform);
         }
+    }
+
+    private void SacrificePress()
+    {
+        if (_numberPositions[24] == 0)
+            return;
+        if (_numberPositions[24] != submitDigit)
+        {
+            module.HandleStrike();
+            StartCoroutine(FadeText(false));
+            firstClick = true;
+            return;
+        }
+        Debug.Log(_numberPositions[24]);
+        _numberPositions[24] = -1;
+        randomDigit = 24;
+
+        var randomNonNullCard = Enumerable.Range(0, 24).Where(i => _numberPositions[i] != -1 && _numberPositions[i] != 0).PickRandom();
+        int temp = _numberPositions[randomNonNullCard];
+        _numberPositions[temp] = _numberPositions[24];
+        _numberPositions[24] = temp;
+        StartCoroutine(PingTile(24));
+        StartCoroutine(PingTile(randomNonNullCard));
+
+        submitDigit++;
     }
 
     private IEnumerator ExecuteSwap(int aIx, int bIx)
@@ -136,23 +143,23 @@ public class theHeartbreakerScript : MonoBehaviour
         isAnimating = false;
     }
 
-    private IEnumerator FadeText()
+    private IEnumerator FadeText(bool fadeOut)
     {
         isAnimating = true;
-        for (int i = 0; i < textNumbers.Length; i++)
+        var duration = 0.5f;
+        var elapsed = 0f;
+        int start = fadeOut ? 255 : 0;
+        int end = fadeOut ? 0 : 255;
+        while (elapsed < duration)
         {
-            Color orignalColor = textNumbers[i].color;
-            float elapsedTime = 0f;
-
-            while (elapsedTime < 0.1f)
-            {
-                //https://www.youtube.com/watch?v=WiUUW9RSa5Yv I think I deadass forgot.
-                elapsedTime += Time.deltaTime;
-                float newAlpha = Mathf.Lerp(originalColor.a, 0f, elapsedTime / 0.5f);
-                textNumbers[i].color = new Color(originalColor.r, originalColor.g, originalColor.b, newAlpha);
-                yield return null;
-            }
+            for (int i = 0; i < 25; i++)
+                textNumbers[i].color = new Color32((byte)originalColor.r, (byte)originalColor.g, (byte)originalColor.b, (byte)Mathf.Lerp(start, end, elapsed / duration));
+            yield return null;
+            elapsed += Time.deltaTime;
         }
+        for (int i = 0; i < 25; i++)
+            textNumbers[i].color = new Color32((byte)originalColor.r, (byte)originalColor.g, (byte)originalColor.b, (byte)end);
+
         isAnimating = false;
     }
 
@@ -162,9 +169,8 @@ public class theHeartbreakerScript : MonoBehaviour
         Color targetColor = Color.blue;
         Color standardColor = new Color(0.8f, 0.639f, 0.388f, 1f);
         float elapsedTime = 0f;
-        float duration = 0.1f;
-        buttonRender[indexN].material = buttonMat[1];
-        
+        float duration = 0.25f;
+        buttonObjs[indexN].GetComponent<MeshRenderer>().material = buttonMat[1];
 
         while (elapsedTime < duration)
         {
@@ -180,7 +186,7 @@ public class theHeartbreakerScript : MonoBehaviour
             buttonMat[1].color = Color.Lerp(targetColor, standardColor, elapsedTime / 0.1f);
             yield return null;
         }
-        buttonRender[indexN].material = buttonMat[0];
+        buttonObjs[indexN].GetComponent<MeshRenderer>().material = buttonMat[0];
         isAnimating = false;
     }
 
@@ -203,7 +209,8 @@ public class theHeartbreakerScript : MonoBehaviour
             yield return pos + 5;
     }
 
-    IEnumerator waitPeriod(float delay){
-			yield return new WaitForSeconds(delay);
-		}
+    IEnumerator waitPeriod(float delay)
+    {
+        yield return new WaitForSeconds(delay);
+    }
 }
