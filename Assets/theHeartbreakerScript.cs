@@ -24,7 +24,7 @@ public class theHeartbreakerScript : MonoBehaviour
     private static int moduleIdCounter = 1;
     private bool moduleSolved;
 
-    private bool firstClick = true;
+    private bool fadeClick, firstClick, timeRunning;
     public Color originalColor;
     private List<int> _numberPositions = new List<int>();
     private List<int> _colorPositions = new List<int>();
@@ -63,6 +63,8 @@ public class theHeartbreakerScript : MonoBehaviour
         timeLeft = 300;
         timerText.text = timeLeft.ToString();
         firstClick = true;
+        fadeClick = true;
+        timeRunning = false;
         _numberPositions = Enumerable.Range(1, 24).ToArray().Shuffle().ToList(); // Shuffle the numbers 0 to 24...
         _numberPositions.Add(0); // Then add a "0" for the blank space
         _colorPositions = Enumerable.Repeat(0, 24).ToList();
@@ -80,6 +82,7 @@ public class theHeartbreakerScript : MonoBehaviour
             buttonObjs[i].SetActive(_numberPositions[i] != 0);
             textNumbers[i].text = _numberPositions[i].ToString();
         }
+        StartCoroutine(FadeText(true));
     }
 
     private void ButtonPress(int pos)
@@ -87,14 +90,21 @@ public class theHeartbreakerScript : MonoBehaviour
         buttons[pos].AddInteractionPunch(0.5f);
         if (moduleSolved || isAnimating)
             return;
-        if (firstClick)
-        {
-            firstClick = false;
-            StartCoroutine(FadeText(true));
+        if (fadeClick){
+            fadeClick = false;
+            StartCoroutine(FadeText(false));
             timerCoroutine = StartCoroutine(StartTimer());
             return;
         }
-
+        if (firstClick){
+            StartCoroutine(FadeText(true));
+            firstClick = false;
+            Debug.Log(timeRunning);
+            if (!timeRunning)
+            timerCoroutine = StartCoroutine(StartTimer());
+            return;
+            
+        }
         // Check if the gap is adjacent to the currently pressed button
         var adjs = GetAdjacents(pos);
         var gap = _numberPositions.IndexOf(0);
@@ -121,6 +131,7 @@ public class theHeartbreakerScript : MonoBehaviour
             if (timerCoroutine != null)
                 StopCoroutine(timerCoroutine);
             firstClick = true;
+            timeRunning = false;
             return;
         }
 
@@ -229,6 +240,7 @@ public class theHeartbreakerScript : MonoBehaviour
 
     private IEnumerator StartTimer()
     {
+        timeRunning = true;
         while (timeLeft > 0 && !moduleSolved)
         {
             timeLeft -= 1;
@@ -258,6 +270,7 @@ public class theHeartbreakerScript : MonoBehaviour
     {
         yield break;
     }
+    //All force solve code is made by Quinn Wuest
 
     private class PuzzleState
     {
