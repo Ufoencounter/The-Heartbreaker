@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using System.Linq;
 using UnityEngine;
 using KModkit;
-using System.Security.Cryptography;
 
 public class theHeartbreakerScript : MonoBehaviour
 {
@@ -28,6 +27,7 @@ public class theHeartbreakerScript : MonoBehaviour
     private bool firstClick = true;
     public Color originalColor;
     private List<int> _numberPositions = new List<int>();
+    private List<int> _colorPositions = new List<int>();
     private bool isAnimating, isActive;
     private int submitDigit = 1;
     public int timeLeft = 300;
@@ -56,29 +56,37 @@ public class theHeartbreakerScript : MonoBehaviour
         fullReset();
     }
 
-    private void fullReset(){
-       // Shuffle the button numbers
-       timeLeft = 300;
-       firstClick = true;
+    private void fullReset()
+    {
+        // Shuffle the button numbers
+        submitDigit = 1;
+        timeLeft = 300;
+        timerText.text = timeLeft.ToString();
+        firstClick = true;
         _numberPositions = Enumerable.Range(1, 24).ToArray().Shuffle().ToList(); // Shuffle the numbers 0 to 24...
         _numberPositions.Add(0); // Then add a "0" for the blank space
+        _colorPositions = Enumerable.Repeat(0, 24).ToList();
+        _colorPositions.Add(-1);
         Debug.LogFormat("[The Heartbreaker #{0}] Board:", moduleId);
-        for (int r = 0; r < 5; r++) {
-        Debug.LogFormat("[The Heartbreaker #{0}] {1} {2} {3} {4} {5}", moduleId, _numberPositions[5 * r], _numberPositions[1 + 5 * r], _numberPositions[2 + 5 * r], _numberPositions[3 + 5 * r], _numberPositions[4 + 5 * r]);
-}
+        for (int r = 0; r < 5; r++)
+        {
+            Debug.LogFormat("[The Heartbreaker #{0}] {1} {2} {3} {4} {5}", moduleId, _numberPositions[5 * r].ToString("00"), _numberPositions[1 + 5 * r].ToString("00"), _numberPositions[2 + 5 * r].ToString("00"), _numberPositions[3 + 5 * r].ToString("00"), _numberPositions[4 + 5 * r].ToString("00"));
+        }
         // if it's blank, disable it, otherwise change the number
         for (int i = 0; i < _numberPositions.Count; i++)
         {
-            if (_numberPositions[i] == 0)
-                buttonObjs[i].SetActive(false);
-            else
-                textNumbers[i].text = _numberPositions[i].ToString();
+            buttonObjs[i].GetComponent<MeshRenderer>().material = buttonMat[0];
+            buttonObjs[i].transform.localPosition = GetTileLocation(i);
+            buttonObjs[i].SetActive(_numberPositions[i] != 0);
+            textNumbers[i].text = _numberPositions[i].ToString();
         }
     }
 
     private void ButtonPress(int pos)
     {
         buttons[pos].AddInteractionPunch(0.5f);
+        if (moduleSolved || isAnimating)
+            return;
         if (firstClick)
         {
             firstClick = false;
@@ -105,33 +113,46 @@ public class theHeartbreakerScript : MonoBehaviour
     {
         if (moduleSolved || isAnimating || _numberPositions[24] == 0)
             return;
-        Debug.Log(_numberPositions[24] != submitDigit);
+        //Debug.Log(_numberPositions[24] != submitDigit);
         if (_numberPositions[24] != submitDigit)
         {
             module.HandleStrike();
             StartCoroutine(FadeText(false));
             if (timerCoroutine != null)
-            StopCoroutine(timerCoroutine);
+                StopCoroutine(timerCoroutine);
             firstClick = true;
             return;
         }
-        _numberPositions[24] = -1;
 
-        var randomNonNullCard = Enumerable.Range(0, 24).Where(i => _numberPositions[i] != -1 && _numberPositions[i] != 0).PickRandom();
-        int temp = _numberPositions[randomNonNullCard];
-        _numberPositions[temp] = _numberPositions[24];
-        _numberPositions[24] = temp;
-        Audio.PlaySoundAtTransform("stab", sacrificeButton.transform);
-        StartCoroutine(PingTile(24));
-        StartCoroutine(PingTile(randomNonNullCard));
+        _numberPositions[24] = -1;
+        _colorPositions[24] = 1;
+        textNumbers[24].text = "";
+        buttonObjs[24].GetComponent<MeshRenderer>().material = buttonMat[1];
 
         submitDigit++;
-        if (submitDigit == 25){
+        if (submitDigit == 25)
+        {
             moduleSolved = true;
-			GetComponent<KMBombModule>().HandlePass();
-			Audio.PlaySoundAtTransform("SolveSoundUnity", transform);
+            GetComponent<KMBombModule>().HandlePass();
+            Audio.PlaySoundAtTransform("SolveSoundUnity", transform);
+            if (timerCoroutine != null)
+                StopCoroutine(timerCoroutine);
+            timerCoroutine = null;
             return;
         }
+
+        Debug.LogFormat("[The Heartbreaker #{0}] Board:", moduleId);
+        for (int r = 0; r < 5; r++)
+        {
+            Debug.LogFormat("[The Heartbreaker #{0}] {1} {2} {3} {4} {5}", moduleId, _numberPositions[5 * r].ToString("00"), _numberPositions[1 + 5 * r].ToString("00"), _numberPositions[2 + 5 * r].ToString("00"), _numberPositions[3 + 5 * r].ToString("00"), _numberPositions[4 + 5 * r].ToString("00"));
+        }
+        int pos = _numberPositions.IndexOf(_numberPositions.Where(i => i > 0).Min());
+        Debug.LogFormat("[The HeartBreaker #{0}] The next digit, {1}, is at {2}.", moduleId, submitDigit, GetCoord(pos));
+    }
+
+    private string GetCoord(int pos)
+    {
+        return "ABCDE"[pos % 5].ToString() + ((pos / 5) + 1).ToString();
     }
 
     private IEnumerator ExecuteSwap(int aIx, int bIx)
@@ -155,9 +176,15 @@ public class theHeartbreakerScript : MonoBehaviour
         int numB = _numberPositions[bIx];
         _numberPositions[aIx] = numB;
         _numberPositions[bIx] = numA;
+        int colA = _colorPositions[aIx];
+        int colB = _colorPositions[bIx];
+        _colorPositions[aIx] = colB;
+        _colorPositions[bIx] = colA;
         buttonObjs[aIx].SetActive(false);
         buttonObjs[bIx].SetActive(true);
-        textNumbers[bIx].text = _numberPositions[bIx].ToString();
+        var str = _numberPositions[bIx] == -1 ? "" : _numberPositions[bIx].ToString();
+        textNumbers[bIx].text = str;
+        buttonObjs[bIx].GetComponent<MeshRenderer>().material = buttonMat[_colorPositions[bIx]];
         isAnimating = false;
     }
 
@@ -177,38 +204,6 @@ public class theHeartbreakerScript : MonoBehaviour
         }
         for (int i = 0; i < 25; i++)
             textNumbers[i].color = new Color32((byte)originalColor.r, (byte)originalColor.g, (byte)originalColor.b, (byte)end);
-
-        isAnimating = false;
-    }         
-
-    private IEnumerator PingTile(int indexN)
-    {
-        if (submitDigit == 25){
-            yield return null;
-        }
-        isAnimating = true;
-        Color standardColor = new Color(0.8f, 0.639f, 0.388f, 1f);
-        float elapsedTime = 0f;
-        float duration = 0.25f;
-        Color targetColor = Color.blue;
-        
-        buttonObjs[indexN].GetComponent<MeshRenderer>().material = buttonMat[1];
-
-        while (elapsedTime < duration)
-        {
-            elapsedTime += Time.deltaTime;
-            buttonMat[1].color = Color.Lerp(standardColor, targetColor, elapsedTime / 0.1f);
-            yield return null;
-        }
-        StartCoroutine(waitPeriod(0.5f));
-        elapsedTime = 0f;
-        while (elapsedTime < duration)
-        {
-            elapsedTime += Time.deltaTime;
-            buttonMat[1].color = Color.Lerp(targetColor, standardColor, elapsedTime / 0.1f);
-            yield return null;
-        }
-        buttonObjs[indexN].GetComponent<MeshRenderer>().material = buttonMat[0];
 
         isAnimating = false;
     }
@@ -232,13 +227,18 @@ public class theHeartbreakerScript : MonoBehaviour
             yield return pos + 5;
     }
 
-    private IEnumerator StartTimer(){
-        while (timeLeft > 0 && !moduleSolved){
+    private IEnumerator StartTimer()
+    {
+        while (timeLeft > 0 && !moduleSolved)
+        {
             timeLeft -= 1;
             timerText.text = timeLeft.ToString();
             Audio.PlaySoundAtTransform("tick", timerText.transform);
             yield return new WaitForSeconds(1f);
         }
+        if (moduleSolved)
+            yield break;
+
         module.HandleStrike();
         StartCoroutine(FadeText(false));
         fullReset();
@@ -248,5 +248,95 @@ public class theHeartbreakerScript : MonoBehaviour
     IEnumerator waitPeriod(float delay)
     {
         yield return new WaitForSeconds(delay);
+    }
+
+#pragma warning disable 0414
+    private readonly string TwitchHelpMessage = "";
+#pragma warning restore 0414
+
+    private IEnumerator ProcessTwitchCommand(string command)
+    {
+        yield break;
+    }
+
+    private class PuzzleState
+    {
+        public int Target;
+        public int Gap;
+        public List<int> Moves;
+
+        public PuzzleState(int target, int gap, List<int> moves)
+        {
+            Target = target;
+            Gap = gap;
+            Moves = moves;
+        }
+    }
+
+    private IEnumerator TwitchHandleForcedSolve()
+    {
+        while (isAnimating)
+            yield return true;
+        if (firstClick && !moduleSolved)
+        {
+            int pos = _numberPositions.FindIndex(n => n != 0);
+            buttons[pos].OnInteract();
+            while (isAnimating)
+                yield return true;
+        }
+        while (!moduleSolved)
+        {
+            while (isAnimating)
+                yield return null;
+            if (moduleSolved)
+                yield break;
+            int targetPos = _numberPositions.IndexOf(submitDigit);
+            int gapPos = _numberPositions.IndexOf(0);
+
+            if (targetPos == -1 || gapPos == -1)
+                throw new InvalidOperationException("Invalid board state");
+
+            var moves = FindPath(targetPos, gapPos);
+            if (moves == null)
+                throw new InvalidOperationException("No path found");
+
+            foreach (var move in moves)
+            {
+                buttons[move].OnInteract();
+                yield return new WaitForSeconds(0.1f);
+                while (isAnimating)
+                    yield return null;
+            }
+            sacrificeButton.OnInteract();
+            yield return new WaitForSeconds(0.25f);
+            while (isAnimating)
+                yield return null;
+        }
+    }
+
+    private List<int> FindPath(int targetPos, int gapPos)
+    {
+        var q = new Queue<PuzzleState>();
+        var visited = new HashSet<int>();
+        q.Enqueue(new PuzzleState(targetPos, gapPos, new List<int>()));
+        visited.Add(targetPos * 25 + gapPos);
+        while (q.Count > 0)
+        {
+            var qi = q.Dequeue();
+            if (qi.Target == 24)
+                return qi.Moves;
+            foreach (int adj in GetAdjacents(qi.Gap))
+            {
+                int newTarget = adj == qi.Target ? qi.Gap : qi.Target;
+                int newGap = adj;
+                int key = newTarget * 25 + newGap;
+                if (!visited.Add(key))
+                    continue;
+                var newMoves = new List<int>(qi.Moves);
+                newMoves.Add(adj);
+                q.Enqueue(new PuzzleState(newTarget, newGap, newMoves));
+            }
+        }
+        return null;
     }
 }
