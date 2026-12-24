@@ -16,21 +16,18 @@ public class theHeartbreakerScript : MonoBehaviour
     public KMSelectable sacrificeButton;
     public GameObject[] buttonObjs;
     public TextMesh[] textNumbers;
-    public TextMesh timerText;
     public Material[] buttonMat;
-    private Coroutine timerCoroutine;
 
     private int moduleId;
     private static int moduleIdCounter = 1;
     private bool moduleSolved;
 
-    private bool fadeClick, firstClick, timeRunning;
+    private bool fadeClick, firstClick;
     public Color originalColor;
     private List<int> _numberPositions = new List<int>();
     private List<int> _colorPositions = new List<int>();
     private bool isAnimating, isActive;
     private int submitDigit = 1;
-    public int timeLeft = 300;
 
     private void Awake()
     {
@@ -60,11 +57,8 @@ public class theHeartbreakerScript : MonoBehaviour
     {
         // Shuffle the button numbers
         submitDigit = 1;
-        timeLeft = 300;
-        timerText.text = timeLeft.ToString();
         firstClick = true;
         fadeClick = true;
-        timeRunning = false;
         _numberPositions = Enumerable.Range(1, 24).ToArray().Shuffle().ToList(); // Shuffle the numbers 0 to 24...
         _numberPositions.Add(0); // Then add a "0" for the blank space
         _colorPositions = Enumerable.Repeat(0, 24).ToList();
@@ -93,17 +87,12 @@ public class theHeartbreakerScript : MonoBehaviour
         if (fadeClick){
             fadeClick = false;
             StartCoroutine(FadeText(false));
-            timerCoroutine = StartCoroutine(StartTimer());
             return;
         }
         if (firstClick){
             StartCoroutine(FadeText(true));
             firstClick = false;
-            Debug.Log(timeRunning);
-            if (!timeRunning)
-            timerCoroutine = StartCoroutine(StartTimer());
             return;
-            
         }
         // Check if the gap is adjacent to the currently pressed button
         var adjs = GetAdjacents(pos);
@@ -123,15 +112,11 @@ public class theHeartbreakerScript : MonoBehaviour
     {
         if (moduleSolved || isAnimating || _numberPositions[24] == 0)
             return;
-        //Debug.Log(_numberPositions[24] != submitDigit);
         if (_numberPositions[24] != submitDigit)
         {
             module.HandleStrike();
             StartCoroutine(FadeText(false));
-            if (timerCoroutine != null)
-                StopCoroutine(timerCoroutine);
             firstClick = true;
-            timeRunning = false;
             return;
         }
 
@@ -146,9 +131,6 @@ public class theHeartbreakerScript : MonoBehaviour
             moduleSolved = true;
             GetComponent<KMBombModule>().HandlePass();
             Audio.PlaySoundAtTransform("SolveSoundUnity", transform);
-            if (timerCoroutine != null)
-                StopCoroutine(timerCoroutine);
-            timerCoroutine = null;
             return;
         }
 
@@ -236,25 +218,6 @@ public class theHeartbreakerScript : MonoBehaviour
             yield return pos - 5;
         if (pos / 5 < 4)
             yield return pos + 5;
-    }
-
-    private IEnumerator StartTimer()
-    {
-        timeRunning = true;
-        while (timeLeft > 0 && !moduleSolved)
-        {
-            timeLeft -= 1;
-            timerText.text = timeLeft.ToString();
-            Audio.PlaySoundAtTransform("tick", timerText.transform);
-            yield return new WaitForSeconds(1f);
-        }
-        if (moduleSolved)
-            yield break;
-
-        module.HandleStrike();
-        StartCoroutine(FadeText(false));
-        fullReset();
-        yield return null;
     }
 
     IEnumerator waitPeriod(float delay)
